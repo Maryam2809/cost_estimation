@@ -1,4 +1,4 @@
-import type { Complexity, CocomoMode, FpType } from "./types";
+import type { CocomoCostDriverKey, Complexity, CocomoMode, FpType, Technique } from "./types";
 
 export const FP_WEIGHTS: Record<FpType, Record<Complexity, number>> = {
   EI: { low: 3, avg: 4, high: 6 },
@@ -17,34 +17,67 @@ export const FP_TYPE_LABELS: Record<FpType, string> = {
 };
 
 export const FP_TYPE_DESCRIPTIONS: Record<FpType, string> = {
-  EI: "An action that enters or changes data (e.g. place order, create account).",
-  EO: "Processed or derived data sent out (e.g. sales report, computed summary).",
-  EQ: "A retrieve-and-display with no real processing (e.g. search, status lookup).",
-  ILF: "Data the system stores and maintains itself (e.g. product catalogue).",
-  EIF: "Data owned by another system that this one only references (e.g. inventory feed).",
+  EI: "An action that enters or changes data, such as placing an order or creating an account.",
+  EO: "Processed or derived data sent out, such as a sales report or a computed summary.",
+  EQ: "A simple retrieve and display with no real processing, such as a search or a status lookup.",
+  ILF: "Data the system stores and maintains itself, such as a product catalogue.",
+  EIF: "Data owned by another system that this one only references, such as an inventory feed.",
 };
 
-export const COCOMO_COEFFICIENTS: Record<CocomoMode, { a: number; b: number; c: number }> = {
-  organic: { a: 2.4, b: 1.05, c: 0.38 },
-  semi: { a: 3.0, b: 1.12, c: 0.35 },
-  embedded: { a: 3.6, b: 1.20, c: 0.32 },
+export const COCOMO_COEFFICIENTS: Record<CocomoMode, { a: number; b: number; c: number; d: number }> = {
+  basic: { a: 2.4, b: 1.05, c: 2.5, d: 0.38 },
+  intermediate: { a: 3.0, b: 1.12, c: 2.5, d: 0.35 },
 };
 
 export const COCOMO_MODE_LABELS: Record<CocomoMode, string> = {
-  organic: "Organic (small, familiar team)",
-  semi: "Semi-detached (mixed experience, moderate complexity)",
-  embedded: "Embedded (tight constraints, integration heavy)",
+  basic: "Easy project (Basic COCOMO)",
+  intermediate: "Intermediate project",
 };
 
-export const LANGUAGE_LOC_PER_FP: { language: string; locPerFp: number }[] = [
-  { language: "Java", locPerFp: 53 },
-  { language: "JavaScript / TypeScript", locPerFp: 47 },
-  { language: "Python", locPerFp: 42 },
-  { language: "C#", locPerFp: 54 },
-  { language: "C++", locPerFp: 55 },
-  { language: "C", locPerFp: 128 },
-  { language: "SQL", locPerFp: 13 },
+export const COCOMO_COST_DRIVERS: { key: CocomoCostDriverKey; label: string; hint: string }[] = [
+  { key: "reliability", label: "Required reliability", hint: "How damaging would a failure be?" },
+  { key: "database", label: "Database size", hint: "How large is the stored data compared with the code?" },
+  { key: "complexity", label: "Product complexity", hint: "How much complex logic, processing or control is needed?" },
+  { key: "performance", label: "Performance constraint", hint: "How strict are speed or memory limits?" },
+  { key: "analystCapability", label: "Analyst capability", hint: "How experienced are the analysts?" },
+  { key: "programmerCapability", label: "Programmer capability", hint: "How experienced are the developers?" },
+  { key: "experience", label: "Application experience", hint: "How familiar is the team with this type of system?" },
+  { key: "tools", label: "Software tools", hint: "How strong are the tools, automation and environment?" },
 ];
+
+export const DEFAULT_COST_DRIVERS: Record<CocomoCostDriverKey, number> = {
+  reliability: 1,
+  database: 1,
+  complexity: 1,
+  performance: 1,
+  analystCapability: 1,
+  programmerCapability: 1,
+  experience: 1,
+  tools: 1,
+};
+
+// Metadata for the estimation routes.
+export const TECHNIQUE_META: Record<
+  Technique,
+  { name: string; tagline: string; bestWhen: string; formula: string; outputs: string }
+> = {
+  fpa: {
+    name: "Function Point Analysis",
+    tagline: "Size from what the system does",
+    bestWhen:
+      "Best when you can list the system's features but have not written any code yet. It measures functionality rather than lines of code, so it does not depend on the language.",
+    formula: "UFP to VAF to AFP to effort to cost",
+    outputs: "Size in function points, effort and cost",
+  },
+  cocomo: {
+    name: "COCOMO",
+    tagline: "Effort and time from code size",
+    bestWhen:
+      "Best when you already have a size in thousands of lines of code (KLOC) and want effort, schedule and cost from a calibrated algorithmic model.",
+    formula: "E = a × KLOC^b, then hours, then cost",
+    outputs: "Effort, development time, people required and cost",
+  },
+};
 
 // 12 General System Characteristics, matching the IOT591U module slide.
 // (The full IFPUG variant has 14; the two omitted here are "End-user efficiency"

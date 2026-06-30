@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Project Cost Estimator — IOT591U",
+  title: "Project Cost Estimator (IOT591U)",
   description:
-    "FPA-driven cost estimation tool that follows the Green (2006) process and makes scope, risk, contingency and uncertainty visible.",
+    "Constructive Cost Model (COCOMO) cost estimation tool for effort, development time, staffing and salary-based cost.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

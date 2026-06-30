@@ -1,4 +1,4 @@
-import { GSC_COUNT } from "./constants";
+import { COCOMO_COST_DRIVERS, GSC_COUNT } from "./constants";
 import type { Scenario } from "./types";
 
 export interface ValidationError {
@@ -6,55 +6,96 @@ export interface ValidationError {
   message: string;
 }
 
-export function validateScenario(scenario: Scenario): ValidationError[] {
+export function hasError(errors: ValidationError[], field: string): boolean {
+  return errors.some((e) => e.field === field);
+}
+
+// Step 1 — scope.
+export function scopeErrors(scenario: Scenario): ValidationError[] {
   const errors: ValidationError[] = [];
-  if (!scenario.description || scenario.description.trim().length < 20) {
-    errors.push({ field: "description", message: "Project description must be at least one clear sentence." });
+  if (!scenario.name || scenario.name.trim().length === 0) {
+    errors.push({ field: "name", message: "Project name is required." });
   }
-  if (!Array.isArray(scenario.components)) {
-    errors.push({ field: "components", message: "Components must be an array." });
-    return errors;
+  return errors;
+}
+
+function costErrors(scenario: Scenario): ValidationError[] {
+  const errors: ValidationError[] = [];
+  if (!Number.isFinite(scenario.averageSalary) || scenario.averageSalary <= 0) {
+    errors.push({ field: "averageSalary", message: "Average salary must be greater than 0." });
   }
-  if (scenario.components.length === 0 || !scenario.components.some((component) => component.count > 0)) {
-    errors.push({ field: "components", message: "At least one component with a count above 0 is required." });
-  }
-  for (const c of scenario.components) {
-    if (!c.label || c.label.trim().length === 0) {
-      errors.push({ field: `component:${c.id}:label`, message: "Each component needs a label." });
-    }
-    if (!Number.isInteger(c.count) || c.count < 0) {
-      errors.push({ field: `component:${c.id}`, message: "Count must be a non-negative integer." });
-    }
-  }
-  if (scenario.locPerFp <= 0) errors.push({ field: "locPerFp", message: "LOC per FP must be > 0." });
-  if (scenario.hoursPerPM <= 0) errors.push({ field: "hoursPerPM", message: "Hours per person-month must be > 0." });
-  if (scenario.hoursPerFp <= 0) errors.push({ field: "hoursPerFp", message: "Hours per FP must be > 0." });
-  if (scenario.hourlyRate < 0) errors.push({ field: "hourlyRate", message: "Hourly rate must be >= 0." });
-  if (scenario.contingencyPct < 0 || scenario.contingencyPct > 100) {
+  if (!Number.isFinite(scenario.contingencyPct) || scenario.contingencyPct < 0 || scenario.contingencyPct > 100) {
     errors.push({ field: "contingencyPct", message: "Contingency % must be between 0 and 100." });
   }
-  if (scenario.optimisticPct > 0) {
-    errors.push({ field: "optimisticPct", message: "Optimistic % must be <= 0." });
-  }
-  if (scenario.pessimisticPct < 0) {
-    errors.push({ field: "pessimisticPct", message: "Pessimistic % must be >= 0." });
-  }
-  if (
-    scenario.klocOverride !== undefined &&
-    (!Number.isFinite(scenario.klocOverride) || scenario.klocOverride < 0)
-  ) {
-    errors.push({ field: "klocOverride", message: "KLOC override must be a non-negative number." });
-  }
-  if (scenario.useGsc) {
-    if (!Array.isArray(scenario.gsc) || scenario.gsc.length !== GSC_COUNT) {
-      errors.push({ field: "gsc", message: `GSC ratings must include all ${GSC_COUNT} factors.` });
+  return errors;
+}
+
+// Step 2 — the inputs for whichever technique is selected.
+export function techniqueErrors(scenario: Scenario): ValidationError[] {
+  const errors: ValidationError[] = [];
+
+  if (scenario.technique === "fpa") {
+    if (!Array.isArray(scenario.components) || scenario.components.length === 0) {
+      errors.push({ field: "components", message: "Add at least one function component." });
     } else {
-      scenario.gsc.forEach((rating, index) => {
-        if (!Number.isInteger(rating) || rating < 0 || rating > 5) {
-          errors.push({ field: `gsc:${index}`, message: "Each GSC rating must be an integer from 0 to 5." });
+      if (!scenario.components.some((c) => Number.isFinite(c.count) && c.count > 0)) {
+        errors.push({ field: "components", message: "At least one component must have a count above 0." });
+      }
+      scenario.components.forEach((c) => {
+        if (!c.label || c.label.trim().length === 0) {
+          errors.push({ field: `component:${c.id}:label`, message: "Each component needs a label." });
+        }
+        if (!Number.isInteger(c.count) || c.count < 0) {
+          errors.push({ field: `component:${c.id}:count`, message: "Count must be a whole number of 0 or more." });
         }
       });
     }
+    if (!Number.isFinite(scenario.hoursPerFp) || scenario.hoursPerFp <= 0) {
+      errors.push({ field: "hoursPerFp", message: "Hours per function point must be greater than 0." });
+    }
+    if (scenario.useGsc) {
+      if (!Array.isArray(scenario.gsc) || scenario.gsc.length !== GSC_COUNT) {
+        errors.push({ field: "gsc", message: `All ${GSC_COUNT} GSC factors must be rated.` });
+      } else {
+        scenario.gsc.forEach((r, i) => {
+          if (!Number.isInteger(r) || r < 0 || r > 5) {
+            errors.push({ field: `gsc:${i}`, message: "Each GSC rating must be a whole number from 0 to 5." });
+          }
+        });
+      }
+    }
+    errors.push(...costErrors(scenario));
   }
+
+  if (scenario.technique === "cocomo") {
+    if (!Number.isFinite(scenario.kloc) || scenario.kloc <= 0) {
+      errors.push({ field: "kloc", message: "Enter a KLOC value greater than 0." });
+    }
+    if (scenario.cocomoMode === "intermediate") {
+      COCOMO_COST_DRIVERS.forEach((driver) => {
+        const value = scenario.costDrivers?.[driver.key];
+        if (!Number.isFinite(value) || value <= 0) {
+          errors.push({
+            field: `costDriver:${driver.key}`,
+            message: "Each intermediate cost-driver multiplier must be greater than 0.",
+          });
+        }
+      });
+    }
+    errors.push(...costErrors(scenario));
+  }
+
   return errors;
+}
+
+// Errors for a given wizard step (1 = scope, 2 = technique inputs).
+export function stepErrors(scenario: Scenario, step: number): ValidationError[] {
+  if (step === 1) return scopeErrors(scenario);
+  if (step === 2) return techniqueErrors(scenario);
+  return [];
+}
+
+// Whole-scenario validity (used by the API route).
+export function validateScenario(scenario: Scenario): ValidationError[] {
+  return [...scopeErrors(scenario), ...techniqueErrors(scenario)];
 }

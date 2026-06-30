@@ -1,76 +1,75 @@
-import { cocomoBasic } from "./cocomo";
 import { applyCost } from "./cost";
-import { afpToKloc } from "./convert";
-import { computeAFP, computeTdi, computeUFP, computeVafFromGsc, componentFp } from "./fpa";
-import { pertRange } from "./pert";
-import { simpleEffort } from "./simple";
-import type { EffortMethod, EstimateResponse, EstimateResult, Scenario } from "./types";
+import { cocomoBasic } from "./cocomo";
+import { computeAFP, computeTdi, computeUFP } from "./fpa";
+import { COCOMO_COEFFICIENTS, FP_WEIGHTS } from "./constants";
+import type { CocomoResult, EstimateResult, FpaResult, Scenario } from "./types";
 
-function runForMethod(scenario: Scenario, method: EffortMethod): EstimateResult {
-  const sizeUFP = computeUFP(scenario.components);
+// --- Route A: Function Point Analysis ---
+// Size (function points) -> effort (hours) -> cost.
+export function estimateFpa(scenario: Scenario): FpaResult {
+  const ufp = computeUFP(scenario.components);
   const tdi = scenario.useGsc ? computeTdi(scenario.gsc) : 0;
-  const vaf = scenario.useGsc ? computeVafFromGsc(scenario.gsc) : 1;
-  const sizeAFP = computeAFP(sizeUFP, scenario.useGsc, vaf);
+  const vaf = scenario.useGsc ? 0.65 + 0.01 * tdi : 1;
+  const afp = computeAFP(ufp, scenario.useGsc, vaf);
 
-  const klocComputed = afpToKloc(sizeAFP, scenario.locPerFp);
-  const klocOverridden =
-    typeof scenario.klocOverride === "number" &&
-    Number.isFinite(scenario.klocOverride) &&
-    scenario.klocOverride >= 0;
-  const klocUsed = klocOverridden ? (scenario.klocOverride as number) : klocComputed;
-
-  let effortHours = 0;
-  let effortPersonMonths = 0;
-  let scheduleMonths: number | null = null;
-
-  if (method === "simple") {
-    const out = simpleEffort(sizeAFP, scenario.hoursPerFp, scenario.hoursPerPM);
-    effortHours = out.effortHours;
-    effortPersonMonths = out.effortPersonMonths;
-  } else {
-    const out = cocomoBasic(klocUsed, method);
-    effortPersonMonths = out.effortPersonMonths;
-    effortHours = effortPersonMonths * scenario.hoursPerPM;
-    scheduleMonths = out.scheduleMonths;
-  }
-
-  const cost = applyCost(effortHours, scenario.hourlyRate, scenario.contingencyPct);
-  const range = pertRange(cost.finalCost, scenario.optimisticPct, scenario.pessimisticPct);
+  const effortHours = afp * Math.max(0, scenario.hoursPerFp);
+  const cost = applyCost(effortHours, scenario.averageSalary, scenario.contingencyPct);
 
   return {
-    method,
-    sizeUFP,
+    technique: "fpa",
+    ufp,
     tdi,
     vaf,
-    sizeAFP,
-    klocComputed,
-    klocUsed,
-    klocOverridden,
+    afp,
     effortHours,
-    effortPersonMonths,
-    scheduleMonths,
     baseCost: cost.baseCost,
+    contingencyAmount: cost.contingencyAmount,
     finalCost: cost.finalCost,
-    range,
-    breakdown: {
-      perComponentFp: scenario.components.map((c) => ({
-        id: c.id,
-        label: c.label,
-        type: c.type,
-        complexity: c.complexity,
-        count: c.count,
-        fp: componentFp(c),
-      })),
-      contingencyAmount: cost.contingencyAmount,
-    },
+    perComponentFp: scenario.components.map((cmp) => {
+      const weight = FP_WEIGHTS[cmp.type][cmp.complexity];
+      return {
+        id: cmp.id,
+        label: cmp.label,
+        type: cmp.type,
+        complexity: cmp.complexity,
+        count: cmp.count,
+        weight,
+        fp: weight * Math.max(0, Math.floor(cmp.count)),
+      };
+    }),
   };
 }
 
-export function estimate(scenario: Scenario): EstimateResponse {
-  const cocomoMethod: EffortMethod =
-    scenario.effortMethod === "simple" ? "organic" : scenario.effortMethod;
+// --- Route B: COCOMO ---
+// KLOC (entered directly) -> effort + development time -> people -> cost.
+export function estimateCocomo(scenario: Scenario): CocomoResult {
+  const out = cocomoBasic(scenario.kloc, scenario.cocomoMode, scenario.costDrivers);
+  const finalCost = out.peopleRequired * Math.max(0, scenario.averageSalary);
+
+  const { a, b, c, d } = COCOMO_COEFFICIENTS[scenario.cocomoMode];
+
   return {
-    cocomo: runForMethod(scenario, cocomoMethod),
-    simple: runForMethod(scenario, "simple"),
+    technique: "cocomo",
+    kloc: Math.max(0, scenario.kloc),
+    mode: scenario.cocomoMode,
+    a,
+    b,
+    c,
+    d,
+    eaf: out.eaf,
+    effortPersonMonths: out.effortPersonMonths,
+    scheduleMonths: out.scheduleMonths,
+    peopleRequired: out.peopleRequired,
+    finalCost,
   };
+}
+
+// Dispatcher: run whichever technique the scenario selected.
+export function estimate(scenario: Scenario): EstimateResult {
+  switch (scenario.technique) {
+    case "fpa":
+      return estimateFpa(scenario);
+    case "cocomo":
+      return estimateCocomo(scenario);
+  }
 }

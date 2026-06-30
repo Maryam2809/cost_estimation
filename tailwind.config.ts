@@ -20,6 +20,8 @@ const config: Config = {
       fontFamily: {
         sans: ["Aptos", "Inter", "Segoe UI Variable", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"],
         mono: ["Cascadia Mono", "SFMono-Regular", "Consolas", "Liberation Mono", "monospace"],
+        // Distinct typewriter face used only for worked calculations.
+        calc: ['"Courier New"', "Courier", "Lucida Console", "monospace"],
       },
     },
   },

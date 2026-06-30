@@ -2,6 +2,7 @@
 
 import type { Dispatch } from "react";
 import type { Scenario } from "@/lib/engine/types";
+import { hasError, scopeErrors } from "@/lib/engine/validate";
 import type { Action } from "@/lib/state/scenarioReducer";
 import { TechniqueHeader } from "./TechniqueHeader";
 
@@ -11,15 +12,18 @@ interface Props {
 }
 
 export function ScopeStep({ scenario, dispatch }: Props) {
+  const errors = scopeErrors(scenario);
+  const nameInvalid = scenario.name.length > 0 ? false : hasError(errors, "name");
+
   return (
     <div>
       <TechniqueHeader
         step={1}
         title="Describe the project"
-        blurb="Set the scope in plain language. This isn't part of the calculation; it's the context that justifies every choice you'll make in the next steps and that the panel will read on the summary page."
+        blurb="Give the estimate a project name. The system description is optional context for the report and is not part of the COCOMO calculation."
       />
 
-      <div className="card p-6 space-y-5">
+      <div className="card space-y-5 p-6">
         <div>
           <label htmlFor="name" className="label">
             Project name
@@ -27,27 +31,26 @@ export function ScopeStep({ scenario, dispatch }: Props) {
           <input
             id="name"
             type="text"
-            className="field"
+            className={`field ${nameInvalid ? "border-rose-400" : ""}`}
             value={scenario.name}
             placeholder="e.g. Mobile food-ordering app"
-            onChange={(e) => dispatch({ type: "SET_NAME", value: e.target.value })}
+            aria-invalid={nameInvalid || undefined}
+            onChange={(event) => dispatch({ type: "SET_NAME", value: event.target.value })}
           />
         </div>
 
         <div>
           <label htmlFor="description" className="label">
-            What does the system do?
+            What does the system do? <span className="font-normal text-slate-400">(optional)</span>
           </label>
           <textarea
             id="description"
             className="field min-h-[140px]"
             value={scenario.description}
-            placeholder="Describe the users, the main features, the data the system stores, and anything it integrates with. The more concrete this is, the easier the next step will be."
-            onChange={(e) => dispatch({ type: "SET_DESCRIPTION", value: e.target.value })}
+            placeholder="Optional: describe the users, main features, data stored, and integrations."
+            onChange={(event) => dispatch({ type: "SET_DESCRIPTION", value: event.target.value })}
           />
-          <p className="mt-1 text-xs text-slate-500">
-            {scenario.description.trim().length} characters · at least 20 needed before the summary will be valid.
-          </p>
+          <p className="mt-1 text-xs text-slate-500">This helps explain the estimate but is not required.</p>
         </div>
       </div>
     </div>

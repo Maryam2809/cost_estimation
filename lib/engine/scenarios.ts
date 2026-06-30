@@ -1,4 +1,4 @@
-import { GSC_COUNT } from "./constants";
+import { DEFAULT_COST_DRIVERS, GSC_COUNT } from "./constants";
 import type { Scenario } from "./types";
 
 export function emptyScenario(): Scenario {
@@ -6,25 +6,27 @@ export function emptyScenario(): Scenario {
     id: "new",
     name: "",
     description: "",
-    source: "manual",
+    technique: "cocomo",
+
+    // FPA
     components: [],
     useGsc: false,
     gsc: Array(GSC_COUNT).fill(0),
-    language: "Java",
-    locPerFp: 53,
-    effortMethod: "organic",
-    hoursPerFp: 12,
-    hoursPerPM: 152,
-    hourlyRate: 60,
+    hoursPerFp: 8,
+
+    // COCOMO
+    kloc: 0,
+    cocomoMode: "basic",
+    costDrivers: { ...DEFAULT_COST_DRIVERS },
+
+    // shared cost
+    averageSalary: 3000,
     contingencyPct: 20,
-    optimisticPct: -15,
-    pessimisticPct: 40,
-    assumptions: [],
   };
 }
 
-// A small worked-example scenario, used by the engine tests so the maths is
-// pinned to known values. Not surfaced in the UI.
+// A small worked example used by the engine tests so the maths is pinned to
+// known values. Not surfaced in the UI.
 export function exampleScenario(): Scenario {
   return {
     ...emptyScenario(),
@@ -32,6 +34,8 @@ export function exampleScenario(): Scenario {
     name: "Example E-Commerce Platform",
     description:
       "Online store with a product catalogue, customer accounts, ordering and basic reporting. Used as a fixture for the engine tests.",
+    technique: "fpa",
+    averageSalary: 60,
     components: [
       { id: "c1", type: "ILF", label: "Product catalogue", complexity: "avg", count: 1 },
       { id: "c2", type: "ILF", label: "Customer accounts", complexity: "avg", count: 1 },
@@ -46,5 +50,6 @@ export function exampleScenario(): Scenario {
       { id: "c11", type: "EQ", label: "Catalogue search", complexity: "avg", count: 1 },
       { id: "c12", type: "EQ", label: "Order status", complexity: "avg", count: 1 },
     ],
+    hoursPerFp: 12,
   };
 }

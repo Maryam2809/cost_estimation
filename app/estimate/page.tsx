@@ -1,37 +1,57 @@
 "use client";
 
 import Link from "next/link";
-import { useReducer, useState } from "react";
+import { useMemo, useReducer, useState } from "react";
 import { emptyScenario } from "@/lib/engine/scenarios";
-import { validateScenario } from "@/lib/engine/validate";
+import { stepErrors } from "@/lib/engine/validate";
 import { scenarioReducer } from "@/lib/state/scenarioReducer";
-import { CostRiskStep } from "./_components/CostRiskStep";
-import { EffortStep } from "./_components/EffortStep";
+import { CocomoRoute } from "./_components/CocomoRoute";
 import { ScopeStep } from "./_components/ScopeStep";
-import { SizeStep } from "./_components/SizeStep";
 import { Stepper } from "./_components/Stepper";
 import { SummaryStep } from "./_components/SummaryStep";
+import { TechniqueHeader } from "./_components/TechniqueHeader";
 
 const STEPS = [
-  { id: 1, label: "Scope", technique: "Describe" },
-  { id: 2, label: "Size", technique: "FPA" },
-  { id: 3, label: "Effort", technique: "COCOMO" },
-  { id: 4, label: "Cost & Risk", technique: "PERT" },
-  { id: 5, label: "Summary", technique: "Review" },
+  { id: 1, label: "Scope", technique: "Project context" },
+  { id: 2, label: "COCOMO", technique: "Enter inputs" },
+  { id: 3, label: "Summary", technique: "Result & working" },
 ];
 
 export default function EstimatePage() {
   const [scenario, dispatch] = useReducer(scenarioReducer, undefined, emptyScenario);
   const [step, setStep] = useState(1);
+  const [furthest, setFurthest] = useState(1);
+  const [attemptedNext, setAttemptedNext] = useState(false);
 
-  const validationErrors = validateScenario(scenario);
-  const canSeeSummary = validationErrors.length === 0;
+  const errors = useMemo(() => stepErrors(scenario, step), [scenario, step]);
+  const currentStepValid = errors.length === 0;
 
-  const goNext = () => setStep((current) => Math.min(5, current + 1));
-  const goPrev = () => setStep((current) => Math.max(1, current - 1));
+  const goTo = (target: number) => {
+    // free movement only to steps already unlocked
+    if (target <= furthest) {
+      setStep(target);
+      setAttemptedNext(false);
+    }
+  };
+
+  const goNext = () => {
+    if (!currentStepValid) {
+      setAttemptedNext(true);
+      return;
+    }
+    const next = Math.min(STEPS.length, step + 1);
+    setStep(next);
+    setFurthest((f) => Math.max(f, next));
+    setAttemptedNext(false);
+  };
+
+  const goPrev = () => {
+    setStep((s) => Math.max(1, s - 1));
+    setAttemptedNext(false);
+  };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <div className="mb-5 flex items-center justify-between text-sm print:hidden">
         <Link href="/" className="font-medium text-qm-accent hover:text-teal-900">
           Home
@@ -43,6 +63,8 @@ export default function EstimatePage() {
             if (confirm("Reset the whole scenario? All inputs will be lost.")) {
               dispatch({ type: "RESET" });
               setStep(1);
+              setFurthest(1);
+              setAttemptedNext(false);
             }
           }}
         >
@@ -51,23 +73,33 @@ export default function EstimatePage() {
       </div>
 
       <div className="print:hidden">
-        <Stepper steps={STEPS} current={step} onJump={(target) => setStep(target)} />
+        <Stepper steps={STEPS} current={step} onJump={goTo} />
       </div>
 
       <div className="mt-6">
         {step === 1 && <ScopeStep scenario={scenario} dispatch={dispatch} />}
-        {step === 2 && <SizeStep scenario={scenario} dispatch={dispatch} />}
-        {step === 3 && <EffortStep scenario={scenario} dispatch={dispatch} />}
-        {step === 4 && <CostRiskStep scenario={scenario} dispatch={dispatch} />}
-        {step === 5 && <SummaryStep scenario={scenario} />}
+
+        {step === 2 && (
+          <div className="space-y-6">
+            <TechniqueHeader
+              step={2}
+              title="COCOMO calculation"
+              technique="COCOMO"
+              blurb="Enter the project type, size in Thousands of Lines of Code (KLOC), and average salary. The worked result appears on the summary page."
+            />
+            <CocomoRoute scenario={scenario} dispatch={dispatch} errors={errors} />
+          </div>
+        )}
+
+        {step === 3 && <SummaryStep scenario={scenario} />}
       </div>
 
-      {step === 5 && !canSeeSummary && (
+      {attemptedNext && !currentStepValid && (
         <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 print:hidden">
-          <p className="font-semibold">The scenario has unfilled gaps. The numbers still compute, but the summary is incomplete:</p>
+          <p className="font-semibold">Please fix the following before continuing:</p>
           <ul className="mt-2 list-disc pl-5">
-            {validationErrors.map((error) => (
-              <li key={error.field}>{error.message}</li>
+            {errors.map((e) => (
+              <li key={e.field + e.message}>{e.message}</li>
             ))}
           </ul>
         </div>
@@ -80,9 +112,18 @@ export default function EstimatePage() {
         <p className="text-xs font-medium text-slate-500">
           Step {step} of {STEPS.length}
         </p>
-        <button type="button" className="btn-primary" onClick={goNext} disabled={step === 5}>
-          Next
-        </button>
+        {step < STEPS.length ? (
+          <button
+            type="button"
+            className={`btn-primary ${currentStepValid ? "" : "opacity-50"}`}
+            onClick={goNext}
+            title={currentStepValid ? "" : "Complete the required fields to continue"}
+          >
+            Next
+          </button>
+        ) : (
+          <span className="text-xs font-semibold text-qm-accent">Estimate complete</span>
+        )}
       </nav>
     </main>
   );

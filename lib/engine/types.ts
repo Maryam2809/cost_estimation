@@ -1,7 +1,19 @@
 export type FpType = "EI" | "EO" | "EQ" | "ILF" | "EIF";
 export type Complexity = "low" | "avg" | "high";
-export type CocomoMode = "organic" | "semi" | "embedded";
-export type EffortMethod = CocomoMode | "simple";
+export type CocomoMode = "basic" | "intermediate";
+export type CocomoCostDriverKey =
+  | "reliability"
+  | "database"
+  | "complexity"
+  | "performance"
+  | "analystCapability"
+  | "programmerCapability"
+  | "experience"
+  | "tools";
+
+// The estimation techniques. Each is a self-contained route; the user
+// picks exactly one. They are NOT chained together.
+export type Technique = "fpa" | "cocomo";
 
 export interface FpaComponent {
   id: string;
@@ -15,58 +27,60 @@ export interface Scenario {
   id: string;
   name: string;
   description: string;
-  source: "manual" | "ai";
-  sourceDescription?: string;
+  technique: Technique;
 
+  // --- FPA route inputs ---
   components: FpaComponent[];
   useGsc: boolean;
-  gsc: number[];
+  gsc: number[]; // length GSC_COUNT, each 0..5
+  hoursPerFp: number; // productivity: hours of effort per function point
 
-  language: string;
-  locPerFp: number;
-  // If set, overrides the FP-derived KLOC at the COCOMO step.
-  klocOverride?: number;
+  // --- COCOMO route inputs ---
+  kloc: number; // thousands of lines of code, entered directly
+  cocomoMode: CocomoMode;
+  costDrivers: Record<CocomoCostDriverKey, number>; // multipliers used for intermediate EAF
 
-  effortMethod: EffortMethod;
-  hoursPerFp: number;
-  hoursPerPM: number;
-
-  hourlyRate: number;
-  contingencyPct: number;
-  optimisticPct: number;
-  pessimisticPct: number;
-
-  assumptions: string[];
+  // --- shared cost inputs ---
+  averageSalary: number;
+  contingencyPct: number; // applied by FPA and COCOMO routes
 }
 
-export interface EstimateResult {
-  method: EffortMethod;
-  sizeUFP: number;
+// --- Result types (discriminated union on `technique`) ---
+
+export interface FpaResult {
+  technique: "fpa";
+  ufp: number;
   tdi: number;
   vaf: number;
-  sizeAFP: number;
-  klocComputed: number;
-  klocUsed: number;
-  klocOverridden: boolean;
+  afp: number;
   effortHours: number;
-  effortPersonMonths: number;
-  scheduleMonths: number | null;
   baseCost: number;
+  contingencyAmount: number;
   finalCost: number;
-  range: {
-    low: number;
-    mostLikely: number;
-    high: number;
-    expected: number;
-    sd: number;
-  };
-  breakdown: {
-    perComponentFp: { id: string; label: string; type: FpType; complexity: Complexity; count: number; fp: number }[];
-    contingencyAmount: number;
-  };
+  perComponentFp: {
+    id: string;
+    label: string;
+    type: FpType;
+    complexity: Complexity;
+    count: number;
+    weight: number;
+    fp: number;
+  }[];
 }
 
-export interface EstimateResponse {
-  cocomo: EstimateResult;
-  simple: EstimateResult;
+export interface CocomoResult {
+  technique: "cocomo";
+  kloc: number;
+  mode: CocomoMode;
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  eaf: number;
+  effortPersonMonths: number;
+  scheduleMonths: number;
+  peopleRequired: number;
+  finalCost: number;
 }
+
+export type EstimateResult = FpaResult | CocomoResult;

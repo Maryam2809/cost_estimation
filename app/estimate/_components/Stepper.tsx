@@ -15,12 +15,12 @@ interface Props {
 export function Stepper({ steps, current, onJump }: Props) {
   return (
     <nav aria-label="Estimation steps" className="card p-2">
-      <ol className="grid gap-2 sm:grid-cols-5">
+      <ol className="flex flex-col gap-2 sm:flex-row">
         {steps.map((step) => {
           const isActive = step.id === current;
           const isDone = step.id < current;
           return (
-            <li key={step.id}>
+            <li key={step.id} className="sm:flex-1">
               <button
                 type="button"
                 onClick={() => onJump(step.id)}
